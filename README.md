@@ -537,3 +537,53 @@ a TouchDelegate on the row widens the tappable area without the view
 growing. The idle INVISIBLE state moved from the row to the two columns,
 so Share stays available while idle -- which is when the listen link is
 most likely to be shared.
+
+Phase 11s, the Recordings screen becomes a player and a small editor (four
+requests in one build):
+
+(1) ICON TRANSPORT. Each row now has rewind / play-pause / forward / stop /
+speed / edit / share / delete as icons instead of three wide text buttons.
+Stop rewinds (pause keeps the position, per the request). Rewind and
+forward jump 10s per tap, and press-and-hold repeats with a growing step
+(10s -> 30s -> 60s) so scrubbing a two-hour majlis is practical. Speed
+cycles 0.5/1/1.25/1.5/2x via MediaPlayer.setPlaybackParams -- which has the
+sharp edge of STARTING a paused player, so the service pauses it straight
+back. New hand-coded vector icons (play/pause/stop/rewind/forward/delete/
+edit) match the existing set.
+
+(2) CARD SEPARATION. Recordings rows use a lighter fill/border
+(UiTheme.recordingCard) and sit 44px apart instead of 20.
+
+(3) BACKGROUND PLAYBACK. All playback moved out of the Activity into
+PlaybackService: a mediaPlayback foreground service with a platform
+MediaSession and a MediaStyle notification, so audio keeps going with the
+screen locked and the shade/lock screen/headset buttons drive it.
+Hand-rolled on the platform APIs rather than adding media3/ExoPlayer, which
+would be a large dependency for playing one local AAC file. The Activity
+owns no player at all now -- it sends intents and mirrors the service's
+state on a 250ms tick, which is also what keeps rows correct when playback
+is driven from the notification. Audio focus is requested and released, and
+playback REFUSES to start while the mic is live (broadcast or record-only),
+since the speaker would feed straight back into the recording.
+
+(4) EDITING, lossless. Recordings are raw ADTS AAC -- self-contained frames
+of 1024 samples each -- so AdtsAudio cuts and splices whole frames with no
+decode/re-encode: trim to selection, delete selection, insert another
+recording, undo, all snapping to the ~23ms frame grid. An edit is a list of
+segments pointing INTO the loaded file rather than a rebuilt byte array, so
+trimming a 60MB recording costs a few objects and undo is just the previous
+list. The original is never modified: Save always writes a NEW file, and
+Preview writes the current edit to the cache and plays that, so what you
+hear is what Save produces.
+
+Verified on the phone: playback continued (and kept advancing) after HOME,
+media-key pause/play reached the session, rewind and the 1.25x speed step
+worked, the media banner appeared in the shade, "stop rewinds" was fixed
+after the first build left the bar parked (the service clears its file
+asynchronously, so the UI was copying the stale position back), the
+capture guard showed its message during a record-only session, and a trim
+of a real 06:56 recording produced a file that DECODES to 114.66s against
+the editor's own 01:54 -- exact. (ffprobe's 110s for the same file is its
+bitrate estimate for raw ADTS, not a frame count; decoding is the check
+that matters.) Delete-selection and undo were exercised the same way, and
+every test file was deleted afterwards.

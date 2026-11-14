@@ -35,6 +35,9 @@ object UiTheme {
     const val STUDIO_BG = 0xFF0B0D0E.toInt()
     const val STUDIO_CARD_BG = 0xFF141718.toInt()
     const val STUDIO_CARD_BORDER = 0xFF24282A.toInt()
+    /** Phase 11s: the lighter card used for Recordings rows -- see recordingCard(). */
+    const val STUDIO_CARD_LIGHT_BG = 0xFF1E2325.toInt()
+    const val STUDIO_CARD_LIGHT_BORDER = 0xFF343A3D.toInt()
     const val STUDIO_INSET_BG = 0xFF0F1112.toInt()
     const val STUDIO_DIVIDER = 0xFF2E3436.toInt()
     const val STUDIO_BORDER_TEAL = 0xFF3FAE84.toInt() // = PRIMARY_GREEN, see class doc
@@ -112,6 +115,20 @@ object UiTheme {
         cornerRadius = 40f
         setColor(STUDIO_CARD_BG)
         setStroke(2, STUDIO_CARD_BORDER)
+    }
+
+    /**
+     * Phase 11s: a lighter card for the Recordings list. Side by side on one
+     * long scroll, the standard studioCard() sat too close to the page
+     * background to read as separate items ("the cards separation is not too
+     * obvious"); this lifts the fill and the border a step, and the list
+     * spaces them further apart.
+     */
+    fun recordingCard(): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = 40f
+        setColor(STUDIO_CARD_LIGHT_BG)
+        setStroke(2, STUDIO_CARD_LIGHT_BORDER)
     }
 
     /** Neutral bordered chip background for the status indicator -- color now comes from the dot inside it, not the chip itself. */

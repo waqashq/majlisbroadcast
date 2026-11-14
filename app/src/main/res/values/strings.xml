@@ -149,7 +149,6 @@
     <string name="btn_play">Play</string>
     <string name="btn_stop_playback">Stop</string>
     <string name="btn_share">Share</string>
-    <string name="recordings_play_failed">Couldn\'t play this recording</string>
     <string name="recordings_share_chooser_title">Share recording</string>
     <string name="recordings_delete_confirm_title">Delete Recording?</string>
     <string name="recordings_delete_confirm_message">Delete \"%1$s\"? This can\'t be undone.</string>
@@ -175,4 +174,38 @@
     <string name="cd_mic_mute">Mute microphone</string>
     <!-- Phase 11h: mic noise reduction (high-pass + gentle gate) -->
     <string name="fx_noise_label">Noise Reduction</string>
+    <string name="btn_pause">Pause</string>
+    <string name="btn_rewind">Back 10 seconds</string>
+    <string name="btn_forward">Forward 10 seconds</string>
+    <string name="btn_speed">Playback speed</string>
+    <string name="btn_edit">Edit</string>
+    <string name="notification_playback_channel">Recording playback</string>
+    <string name="playback_notification_text">Playing at %1$s</string>
+    <string name="playback_blocked_capture">Can’t play while the mic is live — stop the broadcast or recording first.</string>
+    <string name="editor_title">Edit Recording</string>
+    <string name="editor_length">Length %1$s  ·  %2$s MB</string>
+    <string name="editor_selection_start">Selection start</string>
+    <string name="editor_selection_end">Selection end</string>
+    <string name="editor_selection">Selected %1$s → %2$s  (%3$s)</string>
+    <string name="editor_play_selection">Play selection</string>
+    <string name="editor_play_all">Play all</string>
+    <string name="editor_trim">Trim to selection</string>
+    <string name="editor_delete_selection">Delete selection</string>
+    <string name="editor_insert">Insert recording…</string>
+    <string name="editor_undo">Undo</string>
+    <string name="editor_save">Save as new recording</string>
+    <string name="editor_hint">Edits are lossless and never change the original — saving always creates a new recording.</string>
+    <string name="editor_insert_title">Insert at %1$s</string>
+    <string name="editor_inserted">Inserted %1$s</string>
+    <string name="editor_incompatible">That recording was made at a different sample rate, so it can’t be inserted without re-encoding.</string>
+    <string name="editor_no_snippets">There are no other recordings to insert.</string>
+    <string name="editor_trimmed">Trimmed to the selection</string>
+    <string name="editor_deleted">Selection deleted</string>
+    <string name="editor_empty_selection">Select a range first — start and end are the same.</string>
+    <string name="editor_delete_all_blocked">That would delete the whole recording. Trim or shorten the selection instead.</string>
+    <string name="editor_load_failed">Could not open that recording for editing.</string>
+    <string name="editor_save_failed">Could not save the edited recording.</string>
+    <string name="editor_preview_failed">Could not build the preview.</string>
+    <string name="editor_preview_name">%1$s (preview)</string>
+    <string name="editor_saved">Saved %1$s</string>
 </resources>

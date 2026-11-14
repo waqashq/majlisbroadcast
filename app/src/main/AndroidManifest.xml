@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Phase 11s: playback of saved recordings continues with the screen off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -67,6 +69,11 @@
             android:launchMode="singleTask" />
 
         <activity
+            android:name=".EditRecordingActivity"
+            android:exported="false"
+            android:parentActivityName=".RecordingsActivity" />
+
+        <activity
             android:name=".HistoryActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity"
@@ -75,6 +82,11 @@
         <service
             android:name=".BroadcastService"
             android:foregroundServiceType="microphone"
+            android:exported="false" />
+
+        <service
+            android:name=".PlaybackService"
+            android:foregroundServiceType="mediaPlayback"
             android:exported="false" />
 
         <provider

@@ -149,7 +149,6 @@
     <string name="btn_play">چلائیں</string>
     <string name="btn_stop_playback">روکیں</string>
     <string name="btn_share">شیئر کریں</string>
-    <string name="recordings_play_failed">یہ ریکارڈنگ نہیں چلائی جا سکی</string>
     <string name="recordings_share_chooser_title">ریکارڈنگ شیئر کریں</string>
     <string name="recordings_delete_confirm_title">ریکارڈنگ حذف کریں؟</string>
     <string name="recordings_delete_confirm_message">\"%1$s\" حذف کریں؟ اسے واپس نہیں لایا جا سکتا۔</string>
@@ -175,4 +174,38 @@
     <string name="cd_mic_mute">مائیک خاموش کریں</string>
     <!-- Phase 11h: mic noise reduction (high-pass + gentle gate) -->
     <string name="fx_noise_label">شور کم کریں</string>
+    <string name="btn_pause">وقفہ</string>
+    <string name="btn_rewind">دس سیکنڈ پیچھے</string>
+    <string name="btn_forward">دس سیکنڈ آگے</string>
+    <string name="btn_speed">رفتارِ پلے بیک</string>
+    <string name="btn_edit">ترمیم</string>
+    <string name="notification_playback_channel">ریکارڈنگ پلے بیک</string>
+    <string name="playback_notification_text">%1$s پر چل رہا ہے</string>
+    <string name="playback_blocked_capture">مائیک چالو ہونے کے دوران نہیں چلا سکتے — پہلے نشریات یا ریکارڈنگ روکیں۔</string>
+    <string name="editor_title">ریکارڈنگ میں ترمیم</string>
+    <string name="editor_length">دورانیہ %1$s  ·  %2$s MB</string>
+    <string name="editor_selection_start">انتخاب کا آغاز</string>
+    <string name="editor_selection_end">انتخاب کا اختتام</string>
+    <string name="editor_selection">منتخب %1$s → %2$s  (%3$s)</string>
+    <string name="editor_play_selection">انتخاب سنیں</string>
+    <string name="editor_play_all">سب سنیں</string>
+    <string name="editor_trim">انتخاب تک محدود کریں</string>
+    <string name="editor_delete_selection">انتخاب حذف کریں</string>
+    <string name="editor_insert">ریکارڈنگ شامل کریں…</string>
+    <string name="editor_undo">واپس</string>
+    <string name="editor_save">نئی ریکارڈنگ کے طور پر محفوظ کریں</string>
+    <string name="editor_hint">ترامیم بغیر معیار کھوئے ہوتی ہیں اور اصل فائل کو نہیں بدلتیں — محفوظ کرنے پر ہمیشہ نئی ریکارڈنگ بنتی ہے۔</string>
+    <string name="editor_insert_title">%1$s پر شامل کریں</string>
+    <string name="editor_inserted">%1$s شامل کر دی گئی</string>
+    <string name="editor_incompatible">وہ ریکارڈنگ مختلف سیمپل ریٹ پر بنی ہے، اس لیے دوبارہ انکوڈ کیے بغیر شامل نہیں ہو سکتی۔</string>
+    <string name="editor_no_snippets">شامل کرنے کے لیے کوئی اور ریکارڈنگ موجود نہیں۔</string>
+    <string name="editor_trimmed">انتخاب تک محدود کر دیا گیا</string>
+    <string name="editor_deleted">انتخاب حذف کر دیا گیا</string>
+    <string name="editor_empty_selection">پہلے کوئی حصہ منتخب کریں — آغاز اور اختتام ایک ہی ہیں۔</string>
+    <string name="editor_delete_all_blocked">اس سے پوری ریکارڈنگ حذف ہو جائے گی۔ اس کے بجائے انتخاب چھوٹا کریں۔</string>
+    <string name="editor_load_failed">ترمیم کے لیے یہ ریکارڈنگ نہیں کھل سکی۔</string>
+    <string name="editor_save_failed">ترمیم شدہ ریکارڈنگ محفوظ نہیں ہو سکی۔</string>
+    <string name="editor_preview_failed">پیش نظارہ نہیں بن سکا۔</string>
+    <string name="editor_preview_name">%1$s (پیش نظارہ)</string>
+    <string name="editor_saved">%1$s محفوظ ہو گئی</string>
 </resources>

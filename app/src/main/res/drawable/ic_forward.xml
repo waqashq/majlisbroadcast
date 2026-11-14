@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Forward: double triangle pointing ahead (jumps 10s, accelerates on hold). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:pathData="M12.5,6.5 L12.5,17.5 L20,12 Z"/>
+    <path android:fillColor="#FF000000" android:pathData="M4,6.5 L4,17.5 L11.5,12 Z"/>
+</vector>

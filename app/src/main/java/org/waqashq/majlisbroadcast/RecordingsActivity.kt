@@ -4,7 +4,6 @@ import android.content.ContentUris
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,7 +11,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.view.Gravity
-import android.widget.Button
+import android.view.MotionEvent
+
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -31,6 +32,15 @@ import java.util.Locale
  * (Android 10+, matching where RecordingStorage actually writes) --
  * content:// Uris from MediaStore are already shareable to other apps
  * without needing a FileProvider.
+ *
+ * Phase 11s turned each row into a proper little player, at the user's
+ * request: icon transport (rewind / play-pause / forward / stop / speed /
+ * edit / share / delete) instead of wide text buttons, a scrub bar, and
+ * playback that now lives in [PlaybackService] so it survives the screen
+ * locking and gets a media notification. This screen owns no MediaPlayer at
+ * all any more -- it sends intents and mirrors the service's state on a
+ * 250ms tick, which also keeps every row correct when playback is driven
+ * from the notification instead of from here.
  */
 class RecordingsActivity : AppCompatActivity() {
 
@@ -42,32 +52,28 @@ class RecordingsActivity : AppCompatActivity() {
         val sizeBytes: Long
     )
 
-    private var player: MediaPlayer? = null
-    private var playingUri: Uri? = null
-    private var playingButton: Button? = null
+    /** The per-row views the playback tick has to keep in sync. */
+    private class RowViews(
+        val recording: Recording,
+        val seekBar: SeekBar,
+        val positionText: TextView,
+        val playPauseIcon: ImageView,
+        val speedLabel: TextView
+    )
 
-    // Phase 11p: per-recording seek bar. The bar for the row being played is
-    // driven by this ticker; dragging any bar seeks that recording (or, if
-    // it isn't the one playing, decides where it will start from).
-    private var playingSeekBar: SeekBar? = null
-    private var playingPositionText: TextView? = null
+    private val rows = ArrayList<RowViews>()
     private val uiHandler = Handler(Looper.getMainLooper())
-    /** Where each recording should resume from, kept while this screen lives. */
+
+    /** Where each recording resumes from, for rows that aren't the one loaded in the service. */
     private val startPositions = HashMap<Uri, Int>()
-    private val progressTicker = object : Runnable {
+    private var scrubbingUri: Uri? = null
+    /** Last file the service had loaded, so releasing it can rewind that row. */
+    private var lastServiceUri: Uri? = null
+
+    private val playbackTicker = object : Runnable {
         override fun run() {
-            val mp = player
-            if (mp != null) {
-                try {
-                    val pos = mp.currentPosition
-                    playingSeekBar?.progress = pos
-                    playingPositionText?.text = positionLabel(pos.toLong(), mp.duration.toLong())
-                    playingUri?.let { startPositions[it] = pos }
-                } catch (_: Throwable) {
-                    // MediaPlayer in a bad state -- the ticker just stops.
-                }
-                uiHandler.postDelayed(this, 250)
-            }
+            syncRows()
+            uiHandler.postDelayed(this, 250)
         }
     }
 
@@ -110,6 +116,31 @@ class RecordingsActivity : AppCompatActivity() {
         supportActionBar?.hide()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Rebuild (not just refresh) on every resume, not only on first
+        // create -- launchMode="singleTask" means returning to this tab via
+        // the bottom nav reuses this same instance rather than recreating
+        // it, so this is the only reliable place to pick up recordings
+        // added/removed while this screen was in the background.
+        buildUi()
+        maybeAskForAudioRead()
+        uiHandler.removeCallbacks(playbackTicker)
+        uiHandler.post(playbackTicker)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Phase 11s: playback deliberately KEEPS GOING here (that's the whole
+        // point of the service) -- only the UI tick stops.
+        uiHandler.removeCallbacks(playbackTicker)
+    }
+
+    override fun onDestroy() {
+        uiHandler.removeCallbacks(playbackTicker)
+        super.onDestroy()
+    }
+
     private fun audioReadPermission(): String? = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> android.Manifest.permission.READ_MEDIA_AUDIO
         else -> android.Manifest.permission.READ_EXTERNAL_STORAGE
@@ -124,28 +155,8 @@ class RecordingsActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        // Rebuild (not just refresh) on every resume, not only on first
-        // create -- launchMode="singleTask" means returning to this tab via
-        // the bottom nav reuses this same instance rather than recreating
-        // it, so this is the only reliable place to pick up recordings
-        // added/removed while this screen was in the background.
-        buildUi()
-        maybeAskForAudioRead()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        stopPlayback()
-    }
-
-    override fun onDestroy() {
-        stopPlayback()
-        super.onDestroy()
-    }
-
     private fun buildUi() {
+        rows.clear()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(UiTheme.STUDIO_BG)
@@ -172,85 +183,12 @@ class RecordingsActivity : AppCompatActivity() {
         } else {
             val dateFormat = SimpleDateFormat("MMM d, yyyy -- h:mm a", Locale.getDefault())
             recordings.forEachIndexed { index, rec ->
-                val row = studioCard(28)
-                row.addView(
-                    TextView(this).apply {
-                        text = rec.displayName
-                        textSize = 14f
-                        setTypeface(typeface, Typeface.BOLD)
-                        setTextColor(UiTheme.STUDIO_TEXT_PRIMARY)
-                    }
-                )
-                row.addView(
-                    studioCardBody().apply {
-                        text = getString(
-                            R.string.recordings_row_detail,
-                            dateFormat.format(Date(rec.dateAddedSec * 1000)),
-                            formatDuration(rec.durationMs),
-                            formatMegabytes(rec.sizeBytes)
-                        )
-                        textSize = 12f
-                    },
-                    topMarginParams(6)
-                )
-
-                // Phase 11p: scrub bar + position readout for this recording.
-                // Durations from MediaStore can be 0 on a file it hasn't
-                // scanned properly; the real duration replaces it on play.
-                val positionText = TextView(this).apply {
-                    textSize = 11f
-                    setTextColor(UiTheme.STUDIO_TEXT_MUTED)
-                    text = positionLabel(startPositions[rec.uri]?.toLong() ?: 0L, rec.durationMs)
-                }
-                val seekBar = SeekBar(this).apply {
-                    max = if (rec.durationMs > 0) rec.durationMs.toInt() else 1
-                    progress = startPositions[rec.uri] ?: 0
-                    progressTintList = ColorStateList.valueOf(UiTheme.STUDIO_BORDER_TEAL)
-                    thumbTintList = ColorStateList.valueOf(UiTheme.STUDIO_BORDER_TEAL)
-                }
-                seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                        if (!fromUser) return
-                        startPositions[rec.uri] = progress
-                        positionText.text = positionLabel(progress.toLong(), (bar?.max ?: 0).toLong())
-                    }
-                    override fun onStartTrackingTouch(bar: SeekBar?) {}
-                    override fun onStopTrackingTouch(bar: SeekBar?) {
-                        // Playing this one: jump there. Otherwise this is
-                        // just where it will start when Play is tapped.
-                        if (playingUri == rec.uri) {
-                            try { player?.seekTo(bar?.progress ?: 0) } catch (_: Throwable) {}
-                        }
-                    }
-                })
-                row.addView(seekBar, topMarginParams(12))
-                row.addView(positionText, topMarginParams(2))
-
-                val buttonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                val playButton = studioPillButton(getString(R.string.btn_play), 13f)
-                val shareButton = studioPillButton(getString(R.string.btn_share), 13f)
-                val deleteButton = studioPillButton(getString(R.string.btn_delete), 13f).apply {
-                    setTextColor(UiTheme.STUDIO_STOP_RED)
-                    background = UiTheme.outlinePillBackground(UiTheme.STUDIO_STOP_RED)
-                }
-                playButton.setOnClickListener { togglePlay(rec, playButton, seekBar, positionText) }
-                shareButton.setOnClickListener { shareRecording(rec) }
-                deleteButton.setOnClickListener { confirmDeleteRecording(rec) }
-                buttonRow.addView(
-                    playButton,
-                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 12 }
-                )
-                buttonRow.addView(
-                    shareButton,
-                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 12 }
-                )
-                buttonRow.addView(deleteButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                row.addView(buttonRow, topMarginParams(16))
-
                 content.addView(
-                    row,
+                    buildRow(rec, dateFormat),
                     LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = if (index == 0) 0 else 20
+                        // Phase 11s: 20 -> 44, part of making the cards read as
+                        // separate items (the lighter fill is the other half).
+                        topMargin = if (index == 0) 0 else 44
                     }
                 )
             }
@@ -264,6 +202,285 @@ class RecordingsActivity : AppCompatActivity() {
         root.addView(nav, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         setContentView(root)
+        syncRows()
+    }
+
+    private fun buildRow(rec: Recording, dateFormat: SimpleDateFormat): LinearLayout {
+        val row = studioCard(28).apply { background = UiTheme.recordingCard() }
+        row.addView(
+            TextView(this).apply {
+                text = rec.displayName
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(UiTheme.STUDIO_TEXT_PRIMARY)
+            }
+        )
+        row.addView(
+            studioCardBody().apply {
+                text = getString(
+                    R.string.recordings_row_detail,
+                    dateFormat.format(Date(rec.dateAddedSec * 1000)),
+                    formatDuration(rec.durationMs),
+                    formatMegabytes(rec.sizeBytes)
+                )
+                textSize = 12f
+            },
+            topMarginParams(6)
+        )
+
+        val positionText = TextView(this).apply {
+            textSize = 11f
+            setTextColor(UiTheme.STUDIO_TEXT_MUTED)
+            text = positionLabel(startPositions[rec.uri]?.toLong() ?: 0L, rec.durationMs)
+        }
+        val seekBar = SeekBar(this).apply {
+            max = if (rec.durationMs > 0) rec.durationMs.toInt() else 1
+            progress = startPositions[rec.uri] ?: 0
+            progressTintList = ColorStateList.valueOf(UiTheme.STUDIO_BORDER_TEAL)
+            thumbTintList = ColorStateList.valueOf(UiTheme.STUDIO_BORDER_TEAL)
+        }
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                startPositions[rec.uri] = progress
+                positionText.text = positionLabel(progress.toLong(), (bar?.max ?: 0).toLong())
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) {
+                // Hold off the ticker while a finger is on this bar, or it
+                // would fight the drag by writing the player's position back.
+                scrubbingUri = rec.uri
+            }
+            override fun onStopTrackingTouch(bar: SeekBar?) {
+                scrubbingUri = null
+                if (PlaybackService.currentUri == rec.uri) {
+                    PlaybackService.seekTo(this@RecordingsActivity, bar?.progress ?: 0)
+                }
+            }
+        })
+        row.addView(seekBar, topMarginParams(12))
+        row.addView(positionText, topMarginParams(2))
+
+        // ---- icon transport, replacing the old wide text buttons ----
+        val playPauseIcon = iconButton(R.drawable.ic_play, R.string.btn_play, UiTheme.STUDIO_ON_AIR_GREEN) {
+            onPlayPauseClicked(rec)
+        }
+        val speedLabel = TextView(this).apply {
+            text = formatSpeed(PlaybackService.speed)
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(UiTheme.STUDIO_TEXT_SECONDARY)
+            gravity = Gravity.CENTER
+            background = UiTheme.outlinePillBackground(UiTheme.STUDIO_DIVIDER, strokeWidthPx = 2)
+            setPadding(12, 10, 12, 10)
+            contentDescription = getString(R.string.btn_speed)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { cycleSpeed() }
+        }
+
+        val buttonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val cell = { LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
+        buttonRow.addView(
+            repeatingIconButton(R.drawable.ic_rewind, R.string.btn_rewind, rec, forward = false), cell()
+        )
+        buttonRow.addView(playPauseIcon, cell())
+        buttonRow.addView(
+            repeatingIconButton(R.drawable.ic_forward, R.string.btn_forward, rec, forward = true), cell()
+        )
+        buttonRow.addView(
+            iconButton(R.drawable.ic_stop, R.string.btn_stop_playback, UiTheme.STUDIO_TEXT_SECONDARY) {
+                onStopClicked(rec)
+            },
+            cell()
+        )
+        buttonRow.addView(speedLabel, cell())
+        buttonRow.addView(
+            iconButton(R.drawable.ic_edit, R.string.btn_edit, UiTheme.STUDIO_TEXT_SECONDARY) {
+                startActivity(
+                    Intent(this, EditRecordingActivity::class.java)
+                        .putExtra(EditRecordingActivity.EXTRA_URI, rec.uri.toString())
+                        .putExtra(EditRecordingActivity.EXTRA_NAME, rec.displayName)
+                )
+            },
+            cell()
+        )
+        buttonRow.addView(
+            iconButton(R.drawable.ic_share, R.string.btn_share, UiTheme.STUDIO_TEXT_SECONDARY) {
+                shareRecording(rec)
+            },
+            cell()
+        )
+        buttonRow.addView(
+            iconButton(R.drawable.ic_delete, R.string.btn_delete, UiTheme.STUDIO_STOP_RED) {
+                confirmDeleteRecording(rec)
+            },
+            cell()
+        )
+        row.addView(buttonRow, topMarginParams(14))
+
+        rows.add(RowViews(rec, seekBar, positionText, playPauseIcon, speedLabel))
+        return row
+    }
+
+    /**
+     * Plain ImageView except that it overrides performClick(). The
+     * rewind/forward buttons need a touch listener for press-and-hold, and
+     * a view that takes raw touches has to keep a real click path for
+     * TalkBack -- this is what routes it there (and what satisfies lint's
+     * ClickableViewAccessibility check).
+     */
+    private class TransportImageView(context: android.content.Context) :
+        androidx.appcompat.widget.AppCompatImageView(context) {
+        override fun performClick(): Boolean = super.performClick()
+    }
+
+    private fun iconButton(iconRes: Int, labelRes: Int, tint: Int, onClick: () -> Unit): TransportImageView =
+        TransportImageView(this).apply {
+            setImageResource(iconRes)
+            setColorFilter(tint)
+            contentDescription = getString(labelRes)
+            background = UiTheme.roundOutline(UiTheme.STUDIO_DIVIDER, strokeWidthPx = 2)
+            setPadding(16, 16, 16, 16)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+
+    /**
+     * Rewind/forward: one tap jumps 10s; holding repeats, and the jump grows
+     * the longer it's held (10s -> 30s -> 60s), which is how scrubbing
+     * through an hour-long majlis stays practical.
+     */
+    private fun repeatingIconButton(iconRes: Int, labelRes: Int, rec: Recording, forward: Boolean): ImageView {
+        val step = if (forward) PlaybackService.SEEK_STEP_MS else -PlaybackService.SEEK_STEP_MS
+        // The click listener is the single seek path: a tap triggers it
+        // directly, and a hold calls performClick()'s sibling below. Keeping
+        // it a real OnClickListener is also what makes the button work for
+        // TalkBack, which never sends raw touch events.
+        val button: TransportImageView = iconButton(iconRes, labelRes, UiTheme.STUDIO_TEXT_SECONDARY) { seekRelative(rec, step) }
+        var heldSince = 0L
+        var repeated = false
+        val repeater = object : Runnable {
+            override fun run() {
+                repeated = true
+                val heldMs = android.os.SystemClock.elapsedRealtime() - heldSince
+                // Hold longer, jump further: 10s -> 30s -> 60s a tick, which
+                // is what makes scrubbing an hour-long majlis practical.
+                val grownStep = when {
+                    heldMs > 4_000 -> 60_000
+                    heldMs > 2_000 -> 30_000
+                    else -> PlaybackService.SEEK_STEP_MS
+                }
+                seekRelative(rec, if (forward) grownStep else -grownStep)
+                uiHandler.postDelayed(this, 350)
+            }
+        }
+        button.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    heldSince = android.os.SystemClock.elapsedRealtime()
+                    repeated = false
+                    v.isPressed = true
+                    // First repeat only after the long-press threshold, so a
+                    // normal tap stays a single 10s jump.
+                    uiHandler.postDelayed(repeater, 600)
+                }
+                MotionEvent.ACTION_UP -> {
+                    uiHandler.removeCallbacks(repeater)
+                    v.isPressed = false
+                    if (!repeated) v.performClick()
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    uiHandler.removeCallbacks(repeater)
+                    v.isPressed = false
+                }
+            }
+            true
+        }
+        return button
+    }
+
+    /** Seeks the service when this row is the one loaded, else just moves its own bar. */
+    private fun seekRelative(rec: Recording, deltaMs: Int) {
+        if (PlaybackService.currentUri == rec.uri) {
+            PlaybackService.seekBy(this, deltaMs)
+            return
+        }
+        val max = if (rec.durationMs > 0) rec.durationMs.toInt() else 0
+        val next = ((startPositions[rec.uri] ?: 0) + deltaMs).coerceIn(0, max)
+        startPositions[rec.uri] = next
+        syncRows()
+    }
+
+    private fun onPlayPauseClicked(rec: Recording) {
+        if (PlaybackService.currentUri == rec.uri) {
+            PlaybackService.togglePlayPause(this)
+            return
+        }
+        if (PlaybackService.captureInProgress()) {
+            Toast.makeText(this, getString(R.string.playback_blocked_capture), Toast.LENGTH_LONG).show()
+            return
+        }
+        val start = (startPositions[rec.uri] ?: 0)
+        PlaybackService.play(this, rec.uri, rec.displayName, start)
+    }
+
+    /** Stop also rewinds, per the user's "stop button will then reset the seeker". */
+    private fun onStopClicked(rec: Recording) {
+        startPositions.remove(rec.uri)
+        if (PlaybackService.currentUri == rec.uri) PlaybackService.stop(this)
+        syncRows()
+    }
+
+    private fun cycleSpeed() {
+        val speeds = PlaybackService.SPEEDS
+        val index = speeds.indexOfFirst { it == PlaybackService.speed }
+        val next = speeds[(if (index < 0) 1 else index + 1) % speeds.size]
+        PlaybackService.setSpeed(this, next)
+        // The service only knows about it once it has a player; mirror it
+        // here immediately so the label responds to every tap.
+        rows.forEach { it.speedLabel.text = formatSpeed(next) }
+    }
+
+    /** Mirrors the service's state onto every row; the single place the UI updates. */
+    private fun syncRows() {
+        val playingUri = PlaybackService.currentUri
+        val servicePosition = PlaybackService.positionMs()
+        if (playingUri == null) {
+            // The service only lets go of a file when it was stopped or it
+            // finished, and both of those rewind -- so drop the remembered
+            // position rather than leaving the bar parked where it ended.
+            // (Pausing keeps the file loaded, so the position survives that.)
+            lastServiceUri?.let { startPositions.remove(it) }
+            lastServiceUri = null
+        } else {
+            lastServiceUri = playingUri
+            if (scrubbingUri != playingUri) startPositions[playingUri] = servicePosition
+        }
+        for (row in rows) {
+            val isCurrent = row.recording.uri == playingUri
+            val position = if (isCurrent) servicePosition else (startPositions[row.recording.uri] ?: 0)
+            if (isCurrent && PlaybackService.durationMs > 0 && row.seekBar.max != PlaybackService.durationMs) {
+                // MediaStore's duration can be stale; the decoder's is right.
+                row.seekBar.max = PlaybackService.durationMs
+            }
+            if (scrubbingUri != row.recording.uri) {
+                row.seekBar.progress = position.coerceIn(0, row.seekBar.max)
+                row.positionText.text = positionLabel(position.toLong(), row.seekBar.max.toLong())
+            }
+            row.playPauseIcon.setImageResource(
+                if (isCurrent && PlaybackService.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+            )
+            row.playPauseIcon.contentDescription =
+                getString(if (isCurrent && PlaybackService.isPlaying) R.string.btn_pause else R.string.btn_play)
+            row.playPauseIcon.setColorFilter(
+                if (isCurrent) UiTheme.STUDIO_ON_AIR_GREEN else UiTheme.STUDIO_TEXT_SECONDARY
+            )
+            row.speedLabel.text = formatSpeed(PlaybackService.speed)
+        }
     }
 
     private fun queryRecordings(): List<Recording> {
@@ -310,68 +527,6 @@ class RecordingsActivity : AppCompatActivity() {
         return out
     }
 
-    private fun togglePlay(rec: Recording, button: Button, seekBar: SeekBar, positionText: TextView) {
-        if (playingUri == rec.uri) {
-            stopPlayback()
-            return
-        }
-        stopPlayback()
-        // Held outside the try so the catch block can release it on any
-        // failure (setDataSource/prepare throwing on a corrupted or
-        // unsupported file) -- without this, a failed MediaPlayer was never
-        // released, leaking its native resources on every failed attempt.
-        var mp: MediaPlayer? = null
-        try {
-            mp = MediaPlayer()
-            mp.setDataSource(this, rec.uri)
-            mp.setOnCompletionListener {
-                // Finished: rewind, so Play starts from the top next time.
-                startPositions.remove(rec.uri)
-                seekBar.progress = 0
-                positionText.text = positionLabel(0L, seekBar.max.toLong())
-                stopPlayback()
-            }
-            mp.prepare()
-            // MediaStore's duration can be missing/stale -- the decoder's own
-            // is authoritative, so the bar is scaled to it.
-            if (mp.duration > 0) seekBar.max = mp.duration
-            val resumeFrom = (startPositions[rec.uri] ?: 0).coerceIn(0, seekBar.max)
-            // Not from the very end: that would "play" a finished file.
-            if (resumeFrom > 0 && resumeFrom < seekBar.max - 250) mp.seekTo(resumeFrom)
-            mp.start()
-            player = mp
-            playingUri = rec.uri
-            playingButton = button
-            playingSeekBar = seekBar
-            playingPositionText = positionText
-            button.text = getString(R.string.btn_stop_playback)
-            uiHandler.removeCallbacks(progressTicker)
-            uiHandler.post(progressTicker)
-        } catch (t: Throwable) {
-            DebugLog.log("Recording playback failed: ${t.javaClass.simpleName}: ${t.message}")
-            Toast.makeText(this, getString(R.string.recordings_play_failed), Toast.LENGTH_SHORT).show()
-            try { mp?.release() } catch (_: Throwable) {}
-        }
-    }
-
-    private fun stopPlayback() {
-        uiHandler.removeCallbacks(progressTicker)
-        // Remember where it got to, so Play resumes from there.
-        try {
-            val mp = player
-            val uri = playingUri
-            if (mp != null && uri != null) startPositions[uri] = mp.currentPosition
-        } catch (_: Throwable) {}
-        try { player?.stop() } catch (_: Throwable) {}
-        try { player?.release() } catch (_: Throwable) {}
-        player = null
-        playingButton?.text = getString(R.string.btn_play)
-        playingButton = null
-        playingUri = null
-        playingSeekBar = null
-        playingPositionText = null
-    }
-
     /** "1:05 / 8:30" for the row under the scrub bar. */
     private fun positionLabel(positionMs: Long, durationMs: Long): String =
         getString(R.string.recordings_position_format, formatDuration(positionMs), formatDuration(durationMs))
@@ -395,7 +550,7 @@ class RecordingsActivity : AppCompatActivity() {
     }
 
     private fun deleteRecording(rec: Recording) {
-        if (playingUri == rec.uri) stopPlayback()
+        if (PlaybackService.currentUri == rec.uri) PlaybackService.stop(this)
         try {
             val rows = contentResolver.delete(rec.uri, null, null)
             if (rows > 0) {
@@ -446,4 +601,5 @@ class RecordingsActivity : AppCompatActivity() {
     // formatMegabytes moved to StudioUiKit.kt (shared with SettingsActivity/
     // HistoryActivity, which had their own near-identical copies) --
     // refactor only, no behavior change.
+
 }
