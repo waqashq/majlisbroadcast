@@ -208,4 +208,11 @@
     <string name="editor_preview_failed">پیش نظارہ نہیں بن سکا۔</string>
     <string name="editor_preview_name">%1$s (پیش نظارہ)</string>
     <string name="editor_saved">%1$s محفوظ ہو گئی</string>
+    <string name="share_title">ریکارڈنگ بھیجیں</string>
+    <string name="share_original">اصل معیار  (%1$s MB)</string>
+    <string name="share_compress_medium">کم حجم  (تقریباً %1$s MB)</string>
+    <string name="share_compress_small">سب سے کم حجم  (تقریباً %1$s MB)</string>
+    <string name="share_compressing_title">حجم کم کیا جا رہا ہے…</string>
+    <string name="share_compressing_progress">%1$d%% — اصل فائل محفوظ ہے</string>
+    <string name="share_compress_failed">اس ریکارڈنگ کا حجم کم نہیں ہو سکا۔ اصل فائل بھیج کر دیکھیں۔</string>
 </resources>

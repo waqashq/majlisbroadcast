@@ -587,3 +587,24 @@ the editor's own 01:54 -- exact. (ffprobe's 110s for the same file is its
 bitrate estimate for raw ADTS, not a frame count; decoding is the check
 that matters.) Delete-selection and undo were exercised the same way, and
 every test file was deleted afterwards.
+
+Phase 11t: "compress before sharing". Share now asks first -- original, or
+one of two compressed sizes -- with each option showing its size up front.
+AudioCompressor decodes and re-encodes via MediaCodec into .m4a (same AAC
+audio in an MP4 container, which messaging apps handle far better than raw
+.aac, and which carries a real duration). 32kbps and 24kbps mono are both
+plenty for speech against the 64kbps broadcast rate.
+
+Unlike the editor's frame splicing this genuinely re-encodes, so it runs on
+a background thread behind a cancellable progress dialog. Measured on a
+06:56 recording: 3.3MB -> 1.33MB at 24kbps in 36s, duration preserved
+exactly (416.59s) and decoding cleanly -- roughly 12x real time, so a
+two-hour majlis takes about ten minutes. Dropping the codec timeouts to
+non-blocking with a 1ms idle sleep took that from 44s to 36s.
+
+The compressed copy goes to the app's cache (declared as a cache-path for
+the existing FileProvider), never into the recordings list, as asked.
+Cache cleanup is AGE-based rather than on-resume: returning from the share
+sheet IS a resume, and wiping the file the moment the chooser closes can
+hand a lazily-reading app an empty file -- the first build did exactly
+that, which the test caught.

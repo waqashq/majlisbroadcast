@@ -125,6 +125,8 @@ class RecordingsActivity : AppCompatActivity() {
         // added/removed while this screen was in the background.
         buildUi()
         maybeAskForAudioRead()
+        // Phase 11t: sweep compressed-for-sharing copies left from hours ago.
+        AudioCompressor.clearOldCache(this)
         uiHandler.removeCallbacks(playbackTicker)
         uiHandler.post(playbackTicker)
     }
@@ -531,13 +533,113 @@ class RecordingsActivity : AppCompatActivity() {
     private fun positionLabel(positionMs: Long, durationMs: Long): String =
         getString(R.string.recordings_position_format, formatDuration(positionMs), formatDuration(durationMs))
 
+    /**
+     * Phase 11t: offers to shrink the file first. A two-hour majlis is
+     * ~60MB at the broadcast bitrate, which messaging apps baulk at; the
+     * compressed copy lives in the cache and is never added to this list,
+     * per the request ("just compress and send").
+     */
     private fun shareRecording(rec: Recording) {
+        val options = buildList {
+            add(getString(R.string.share_original, formatMegabytes(rec.sizeBytes)))
+            for (quality in AudioCompressor.Quality.entries) {
+                add(
+                    getString(
+                        quality.labelRes,
+                        formatMegabytes(AudioCompressor.estimateBytes(rec.durationMs, quality))
+                    )
+                )
+            }
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog)
+            .setTitle(getString(R.string.share_title))
+            .setItems(options.toTypedArray()) { _, which ->
+                if (which == 0) {
+                    sendShareIntent(rec.uri, "audio/aac")
+                } else {
+                    compressThenShare(rec, AudioCompressor.Quality.entries[which - 1])
+                }
+            }
+            .setNegativeButton(getString(R.string.btn_cancel), null)
+            .show()
+    }
+
+    private fun sendShareIntent(uri: Uri, mimeType: String) {
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "audio/aac"
-            putExtra(Intent.EXTRA_STREAM, rec.uri)
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(intent, getString(R.string.recordings_share_chooser_title)))
+    }
+
+    /**
+     * Re-encoding is real work (a two-hour recording takes a couple of
+     * minutes), so it runs on a background thread behind a progress dialog
+     * that can be cancelled; nothing is shared unless it finishes.
+     */
+    private fun compressThenShare(rec: Recording, quality: AudioCompressor.Quality) {
+        val progressBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = false
+            progressTintList = ColorStateList.valueOf(UiTheme.STUDIO_BORDER_TEAL)
+        }
+        val statusText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(UiTheme.STUDIO_TEXT_SECONDARY)
+            text = getString(R.string.share_compressing_progress, 0)
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 36, 48, 12)
+            addView(statusText)
+            addView(progressBar, topMarginParams(16))
+        }
+        var cancelled = false
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog)
+            .setTitle(getString(R.string.share_compressing_title))
+            .setView(body)
+            .setCancelable(false)
+            .setNegativeButton(getString(R.string.btn_cancel)) { _, _ -> cancelled = true }
+            .show()
+
+        Thread({
+            try {
+                val file = AudioCompressor.compress(
+                    context = this,
+                    source = rec.uri,
+                    baseName = rec.displayName.removeSuffix(".aac"),
+                    quality = quality,
+                    durationMsHint = rec.durationMs,
+                    isCancelled = { cancelled }
+                ) { percent ->
+                    uiHandler.post {
+                        progressBar.progress = percent
+                        statusText.text = getString(R.string.share_compressing_progress, percent)
+                    }
+                }
+                uiHandler.post {
+                    dialog.dismiss()
+                    if (cancelled) return@post
+                    val shareUri = androidx.core.content.FileProvider.getUriForFile(
+                        this, "$packageName.fileprovider", file
+                    )
+                    DebugLog.log(
+                        "Shared compressed copy: ${file.name} " +
+                            "(${formatMegabytes(rec.sizeBytes)}MB -> ${formatMegabytes(file.length())}MB)"
+                    )
+                    sendShareIntent(shareUri, "audio/mp4")
+                }
+            } catch (_: AudioCompressor.Cancelled) {
+                uiHandler.post { dialog.dismiss() }
+            } catch (t: Throwable) {
+                DebugLog.log("Compression failed: ${t.javaClass.simpleName}: ${t.message}")
+                uiHandler.post {
+                    dialog.dismiss()
+                    Toast.makeText(this, getString(R.string.share_compress_failed), Toast.LENGTH_LONG).show()
+                }
+            }
+        }, "CompressForShare").start()
     }
 
     private fun confirmDeleteRecording(rec: Recording) {

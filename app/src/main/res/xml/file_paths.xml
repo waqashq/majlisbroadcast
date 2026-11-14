@@ -2,4 +2,11 @@
 <paths>
     <external-files-path name="recordings" path="recordings/" />
     <external-files-path name="logs" path="logs/" />
+    <!--
+      Phase 11t: compressed-for-sharing copies. They live in the cache, not
+      in Music, deliberately: the user asked for the compressed file not to
+      join the recordings list, so these never become recordings and the
+      system reclaims them like any other cache.
+    -->
+    <cache-path name="shared" path="shared/" />
 </paths>

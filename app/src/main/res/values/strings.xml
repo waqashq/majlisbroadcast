@@ -208,4 +208,11 @@
     <string name="editor_preview_failed">Could not build the preview.</string>
     <string name="editor_preview_name">%1$s (preview)</string>
     <string name="editor_saved">Saved %1$s</string>
+    <string name="share_title">Share recording</string>
+    <string name="share_original">Original quality  (%1$s MB)</string>
+    <string name="share_compress_medium">Compressed  (about %1$s MB)</string>
+    <string name="share_compress_small">Smallest  (about %1$s MB)</string>
+    <string name="share_compressing_title">Compressing…</string>
+    <string name="share_compressing_progress">%1$d%% — the original is untouched</string>
+    <string name="share_compress_failed">Could not compress this recording. Try sharing the original.</string>
 </resources>
