@@ -668,3 +668,19 @@ via an AudioDeviceCallback, and plugging or unplugging restarts the idle
 preview so the bars follow the new mic too. After a USB lavalier was
 silently ignored for weeks, that question should be answerable at a glance
 rather than from the debug log.
+
+Phase 11x: Sample Rate gains an AUTO setting, now the default, which
+matches whatever mic is in use. AudioRouting.resolveSampleRate prefers
+48kHz -- the native rate of essentially all modern phone and USB audio
+hardware -- and only consults the device's advertised rates to pick
+something else when 48kHz isn't offered. The Settings row shows what it
+resolves to ("Auto (48 kHz)") so it is never a mystery, with a one-line
+explanation under it.
+
+This closes the choppy-lavalier investigation with the device's own
+numbers: the debug log now reports the mic's supported rates, and the K27
+advertises ONLY 48000. The app's old fixed 44.1kHz was therefore a rate the
+mic never supported, so the phone resampled every session -- audibly.
+Verified on the phone: Auto resolves to 48kHz with the K27 attached, a
+record-only session logs "sampleRate=48000Hz ... capturing at 48000Hz", and
+the resulting file is 48kHz mono.

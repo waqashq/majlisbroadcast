@@ -52,6 +52,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var usernameField: EditText
     private lateinit var passwordField: EditText
     private lateinit var sampleRateRow: LinearLayout
+    private lateinit var sampleRateHint: TextView
     private lateinit var bitRateRow: LinearLayout
     private var selectedSampleRate = AppSettings.DEFAULT_SAMPLE_RATE
     private var selectedBitRateBps = AppSettings.DEFAULT_BIT_RATE_BPS
@@ -170,6 +171,14 @@ class SettingsActivity : AppCompatActivity() {
             sampleRateLabel(selectedSampleRate)
         ) { showSampleRatePicker() }
         serverCard.addView(sampleRateRow, topMarginParams(20))
+
+        // Phase 11x: only worth saying while Auto is the choice.
+        sampleRateHint = studioCardBody().apply {
+            text = getString(R.string.sample_rate_auto_hint)
+            textSize = 11f
+            visibility = if (selectedSampleRate == AudioRouting.AUTO_SAMPLE_RATE) View.VISIBLE else View.GONE
+        }
+        serverCard.addView(sampleRateHint, topMarginParams(6))
 
         selectedBitRateBps = AppSettings.bitRateBps(this)
         bitRateRow = dropdownRow(
@@ -350,6 +359,20 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun sampleRateLabel(rate: Int): String {
+        // Phase 11x: AUTO says what it currently resolves to, so "Auto" is
+        // never a mystery -- it reads "Auto (48 kHz)" with a USB mic
+        // attached, and follows the mic if that changes.
+        if (rate == AudioRouting.AUTO_SAMPLE_RATE) {
+            val resolved = AudioRouting.resolveSampleRate(
+                getSystemService(AUDIO_SERVICE) as? android.media.AudioManager,
+                AudioRouting.AUTO_SAMPLE_RATE
+            )
+            return getString(R.string.sample_rate_auto, fixedRateLabel(resolved))
+        }
+        return fixedRateLabel(rate)
+    }
+
+    private fun fixedRateLabel(rate: Int): String {
         val khz = rate / 1000.0
         val formatted = if (khz == khz.toLong().toDouble()) khz.toLong().toString() else khz.toString()
         return "$formatted kHz"
@@ -366,6 +389,8 @@ class SettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
                 selectedSampleRate = options[which]
                 (sampleRateRow.tag as TextView).text = "${labels[which]}  ›"
+                sampleRateHint.visibility =
+                    if (selectedSampleRate == AudioRouting.AUTO_SAMPLE_RATE) View.VISIBLE else View.GONE
                 dialog.dismiss()
             }
             .setNegativeButton(getString(R.string.btn_close_log), null)

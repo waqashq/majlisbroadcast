@@ -226,4 +226,6 @@
     <string name="mic_source_usb">یو ایس بی مائیک</string>
     <string name="mic_source_headset">ہیڈ سیٹ مائیک</string>
     <string name="mic_source_phone">فون کا مائیک</string>
+    <string name="sample_rate_auto">خودکار (%1$s)</string>
+    <string name="sample_rate_auto_hint">خودکار حالت استعمال ہونے والے مائیک کے مطابق چلتی ہے، تاکہ فون یو ایس بی مائیک کی ری سیمپلنگ نہ کرے۔</string>
 </resources>

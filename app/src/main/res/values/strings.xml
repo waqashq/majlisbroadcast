@@ -226,4 +226,6 @@
     <string name="mic_source_usb">USB mic</string>
     <string name="mic_source_headset">Headset mic</string>
     <string name="mic_source_phone">Phone mic</string>
+    <string name="sample_rate_auto">Auto (%1$s)</string>
+    <string name="sample_rate_auto_hint">Auto matches the microphone in use, which avoids the phone resampling a USB mic.</string>
 </resources>

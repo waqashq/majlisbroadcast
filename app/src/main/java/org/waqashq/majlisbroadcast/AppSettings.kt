@@ -36,10 +36,11 @@ object AppSettings {
     private const val KEY_ECHO_LEVEL = "audio_echo_level"
     private const val KEY_NOISE_REDUCTION = "audio_noise_reduction"
 
-    const val DEFAULT_SAMPLE_RATE = 44_100
+    /** Phase 11x: AUTO by default -- match whatever mic is attached. */
+    const val DEFAULT_SAMPLE_RATE = AudioRouting.AUTO_SAMPLE_RATE
     const val DEFAULT_BIT_RATE_BPS = 64_000
 
-    val SAMPLE_RATE_OPTIONS = intArrayOf(8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000)
+    val SAMPLE_RATE_OPTIONS = intArrayOf(AudioRouting.AUTO_SAMPLE_RATE, 8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000)
     val BIT_RATE_OPTIONS_BPS = intArrayOf(64_000, 96_000, 128_000, 160_000, 192_000, 224_000, 256_000)
 
     @Volatile private var prefs: SharedPreferences? = null

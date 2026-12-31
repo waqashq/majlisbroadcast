@@ -60,6 +60,45 @@ object AudioRouting {
         else -> R.string.mic_source_phone
     }
 
+    /** Stored in place of a fixed rate to mean "match the mic" (Phase 11x). */
+    const val AUTO_SAMPLE_RATE = 0
+
+    /**
+     * The rate capture should run at. With [configured] set to a real rate
+     * the user's choice wins; on AUTO it follows the attached mic.
+     *
+     * Prefers 48kHz, which is the native rate of essentially all modern
+     * phone and USB audio hardware. That matters: forcing 44.1kHz made the
+     * phone resample a 48kHz USB lavalier continuously, and the result was
+     * audibly choppy while the stock recorder (which uses 48kHz) was clean.
+     * Anything the device advertises is only used to pick a different rate
+     * when 48kHz genuinely isn't on offer.
+     */
+    fun resolveSampleRate(audioManager: AudioManager?, configured: Int): Int {
+        if (configured != AUTO_SAMPLE_RATE) return configured
+        val rates = try {
+            preferredInput(audioManager)?.sampleRates
+        } catch (_: Throwable) {
+            null
+        }
+        if (rates == null || rates.isEmpty()) return 48_000
+        if (rates.contains(48_000)) return 48_000
+        return rates.filter { it in 8_000..48_000 }.maxOrNull() ?: 48_000
+    }
+
+    /**
+     * The rates a device claims to support, as a log-friendly string.
+     * Empty/unknown is common and simply means "whatever the HAL gives us".
+     */
+    fun sampleRatesOf(device: AudioDeviceInfo?): String {
+        val rates = try {
+            device?.sampleRates
+        } catch (_: Throwable) {
+            null
+        }
+        return if (rates == null || rates.isEmpty()) "unspecified" else rates.joinToString("/")
+    }
+
     /** "USB mic (K27)" / "Built-in mic" -- for the debug log. */
     fun describe(device: AudioDeviceInfo?): String {
         device ?: return "system default"

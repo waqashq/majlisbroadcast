@@ -927,7 +927,10 @@ class MainActivity : AppCompatActivity() {
         if (sessionActive || micPreview != null || previewMuted) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         micPreview = MicPreview(
-            AppSettings.sampleRate(this),
+            AudioRouting.resolveSampleRate(
+                getSystemService(AUDIO_SERVICE) as? android.media.AudioManager,
+                AppSettings.sampleRate(this)
+            ),
             AppSettings.noiseReduction(this),
             getSystemService(AUDIO_SERVICE) as? android.media.AudioManager
         ) { bands, clipped ->

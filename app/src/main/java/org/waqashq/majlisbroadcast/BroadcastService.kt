@@ -322,7 +322,7 @@ class BroadcastService : Service(), BroadcastEngine.Listener {
                 AppSettings.username(this),
                 AppSettings.password(this),
                 AppSettings.mount(this),
-                AppSettings.sampleRate(this),
+                AudioRouting.resolveSampleRate(am, AppSettings.sampleRate(this)),
                 AppSettings.bitRateBps(this),
                 AppSettings.bassLevel(this),
                 AppSettings.echoLevel(this),

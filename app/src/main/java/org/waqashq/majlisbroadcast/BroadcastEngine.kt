@@ -669,7 +669,10 @@ class BroadcastEngine(
                 pinPreferredMic(record)
                 return
             }
-            DebugLog.log("Mic device: " + AudioRouting.describe(routed))
+            DebugLog.log(
+                "Mic device: " + AudioRouting.describe(routed) +
+                    ", rates " + AudioRouting.sampleRatesOf(routed) + ", capturing at ${sampleRate}Hz"
+            )
         } catch (_: Throwable) {
         }
     }
