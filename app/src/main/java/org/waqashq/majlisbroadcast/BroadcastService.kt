@@ -209,6 +209,7 @@ class BroadcastService : Service(), BroadcastEngine.Listener {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private var audioManager: AudioManager? = null
+    private var micDeviceCallback: android.media.AudioDeviceCallback? = null
     private var focusRequest: AudioFocusRequest? = null
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
@@ -333,6 +334,10 @@ class BroadcastService : Service(), BroadcastEngine.Listener {
             ).also { it.start() }
 
             requestAudioFocus(am)
+            // Phase 11y: watched here rather than in the Activity, so a mic
+            // plugged in during a long majlis is picked up even with the
+            // screen off or the app in the background.
+            registerMicDeviceCallback(am)
             // Only a broadcasting session needs the network callback and the
             // listener-count polling; a record-only one touches no network.
             if (broadcast) {
@@ -363,6 +368,8 @@ class BroadcastService : Service(), BroadcastEngine.Listener {
         val wasBroadcasting = engine?.isBroadcasting != false
         engine?.stop() // also flushes/closes any open local recording
         engine = null
+        unregisterMicDeviceCallback()
+
         unregisterNetworkCallback()
         abandonAudioFocus()
         releaseLocks()
@@ -442,6 +449,8 @@ class BroadcastService : Service(), BroadcastEngine.Listener {
         val wasBroadcasting = engine?.isBroadcasting != false
         engine?.stop()
         engine = null
+        unregisterMicDeviceCallback()
+
         unregisterNetworkCallback()
         abandonAudioFocus()
         releaseLocks()
@@ -541,6 +550,28 @@ class BroadcastService : Service(), BroadcastEngine.Listener {
             .build()
         focusRequest = request
         try { am.requestAudioFocus(request) } catch (_: Throwable) {}
+    }
+
+    /** Phase 11y: pokes the engine whenever the available mics change. */
+    private fun registerMicDeviceCallback(am: AudioManager) {
+        if (micDeviceCallback != null) return
+        val callback = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) {
+                engine?.onMicDevicesChanged()
+            }
+
+            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) {
+                engine?.onMicDevicesChanged()
+            }
+        }
+        am.registerAudioDeviceCallback(callback, null)
+        micDeviceCallback = callback
+    }
+
+    private fun unregisterMicDeviceCallback() {
+        val callback = micDeviceCallback ?: return
+        try { audioManager?.unregisterAudioDeviceCallback(callback) } catch (_: Throwable) {}
+        micDeviceCallback = null
     }
 
     private fun abandonAudioFocus() {

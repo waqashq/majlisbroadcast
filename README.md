@@ -684,3 +684,15 @@ mic never supported, so the phone resampled every session -- audibly.
 Verified on the phone: Auto resolves to 48kHz with the K27 attached, a
 record-only session logs "sampleRate=48000Hz ... capturing at 48000Hz", and
 the resulting file is 48kHz mono.
+
+Phase 11y: plugging a mic in mid-session. The Phase 11w device callback
+only restarted the IDLE preview, so a running session kept the mic it was
+pinned to at the start -- the label said USB mic while the audio was still
+the phone's, which is the worst of both. Re-pointing a running AudioRecord
+doesn't move it on this hardware, so the capture is now rebuilt in place:
+the encoder, the socket and the recording file keep going and only the
+microphone changes, costing a fraction of a second of audio instead of the
+session. The watch lives in BroadcastService rather than the Activity, so
+it works with the screen off during a long majlis, and each swap is logged
+("Mic changed mid-session -> ..."). Hot-swap confirmed working by the user
+in both directions.

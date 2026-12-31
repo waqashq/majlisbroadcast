@@ -433,6 +433,8 @@ class BroadcastEngine(
 
     private var lastLevelReportMs = 0L
     private var lastNoiseStatsMs = 0L
+    /** Phase 11y: set when a mic is plugged in or removed; acted on by the capture loop. */
+    @Volatile private var micChangePending = false
     // Phase 11e: the visualizer's per-band levels. Analyzed here, on the
     // capture thread, only when a level report is actually due (~150ms), so
     // the FFT cost is bounded and the reused buffers never allocate.
@@ -506,6 +508,25 @@ class BroadcastEngine(
             val bufferInfo = MediaCodec.BufferInfo()
 
             while (running) {
+                // Phase 11y: a mic plugged in (or pulled out) mid-session.
+                // Re-pointing an already-running AudioRecord doesn't move it
+                // on this hardware, so the capture is rebuilt in place --
+                // the encoder, the socket and the recording file all keep
+                // going, costing one buffer of audio rather than the
+                // session. Only the mic changes.
+                if (micChangePending) {
+                    micChangePending = false
+                    val wanted = AudioRouting.preferredInput(audioManager)
+                    val current = try { audioRecord?.routedDevice } catch (_: Throwable) { null }
+                    if (wanted != null && wanted.id != current?.id) {
+                        try { audioRecord?.stop() } catch (_: Throwable) {}
+                        audioRecord?.release()
+                        audioRecord = createAudioRecord(bufferSize)
+                        if (audioRecord == null) throw IllegalStateException("AudioRecord failed to reopen after a mic change")
+                        audioRecord.startRecording()
+                        DebugLog.log("Mic changed mid-session -> " + AudioRouting.describe(audioRecord.routedDevice))
+                    }
+                }
                 val inIndex = codec.dequeueInputBuffer(10_000)
                 if (inIndex >= 0) {
                     val read: Int
@@ -523,7 +544,10 @@ class BroadcastEngine(
                         Thread.sleep(pacingMs)
                         reportLevel(0, false)
                     } else {
-                        read = audioRecord.read(pcmBuf, 0, pcmBuf.size, AudioRecord.READ_BLOCKING)
+                        // Re-read the field each pass: a mid-session mic
+                        // change (above) swaps the AudioRecord underneath.
+                        val record = audioRecord ?: throw IllegalStateException("capture lost its AudioRecord")
+                        read = record.read(pcmBuf, 0, pcmBuf.size, AudioRecord.READ_BLOCKING)
                         if (read > 0) {
                             val (level, clipped) = applyEffectsAndMeasure(pcmBuf, read)
                             reportLevel(level, clipped, pcmBuf, read)
@@ -645,6 +669,15 @@ class BroadcastEngine(
      * used. [AudioRouting] now prefers a wired external mic and falls back
      * to the built-in; Bluetooth is still never chosen.
      */
+    /**
+     * Phase 11y: tells the capture thread that the set of microphones has
+     * changed. Handled at the top of the capture loop rather than here, so
+     * the AudioRecord is only ever touched by the thread that owns it.
+     */
+    fun onMicDevicesChanged() {
+        micChangePending = true
+    }
+
     private fun pinPreferredMic(record: AudioRecord) {
         try {
             AudioRouting.preferredInput(audioManager)?.let { record.setPreferredDevice(it) }
