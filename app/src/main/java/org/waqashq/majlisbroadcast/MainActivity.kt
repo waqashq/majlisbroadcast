@@ -855,7 +855,11 @@ class MainActivity : AppCompatActivity() {
     private fun startMicPreview() {
         if (sessionActive || micPreview != null || previewMuted) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-        micPreview = MicPreview(AppSettings.sampleRate(this), AppSettings.noiseReduction(this)) { bands, clipped ->
+        micPreview = MicPreview(
+            AppSettings.sampleRate(this),
+            AppSettings.noiseReduction(this),
+            getSystemService(AUDIO_SERVICE) as? android.media.AudioManager
+        ) { bands, clipped ->
             if (!sessionActive) {
                 visualizer.pushSpectrum(bands)
                 if (clipped) visualizer.flashClip()

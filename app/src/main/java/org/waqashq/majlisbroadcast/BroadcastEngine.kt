@@ -618,7 +618,7 @@ class BroadcastEngine(
                     // phone's own processing (AGC can pump up room noise), so
                     // record which one this session actually got.
                     DebugLog.log("Mic source: " + if (source == MediaRecorder.AudioSource.UNPROCESSED) "UNPROCESSED" else "CAMCORDER (fallback)")
-                    pinToBuiltInMic(record)
+                    pinPreferredMic(record)
                     return record
                 }
                 record.release()
@@ -634,32 +634,42 @@ class BroadcastEngine(
 
     /**
      * Section 6 v1 policy: refuse a Bluetooth SCO route (forced 8/16kHz,
-     * would pitch/scramble a 44.1kHz encoder) and stay on the built-in mic,
-     * rather than reconfigure live. Proactively pins the preferred input
-     * device before recording starts, which is the direct way to prevent
-     * the system from ever routing this AudioRecord to SCO in the first
-     * place.
+     * would pitch/scramble a 44.1kHz encoder), rather than reconfigure
+     * live. Proactively pins the preferred input device before recording
+     * starts, which is the direct way to prevent the system from ever
+     * routing this AudioRecord to SCO in the first place.
+     *
+     * Phase 11v: that preference used to be the BUILT-IN mic, full stop,
+     * which also overrode a USB lavalier plugged into the phone -- the mic
+     * the user had deliberately connected was the one thing this never
+     * used. [AudioRouting] now prefers a wired external mic and falls back
+     * to the built-in; Bluetooth is still never chosen.
      */
-    private fun pinToBuiltInMic(record: AudioRecord) {
+    private fun pinPreferredMic(record: AudioRecord) {
         try {
-            val builtInMic = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
-                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
-            builtInMic?.let { record.setPreferredDevice(it) }
+            AudioRouting.preferredInput(audioManager)?.let { record.setPreferredDevice(it) }
         } catch (_: Throwable) {
             // Best-effort -- if this fails, checkRoutedDevice() after
             // startRecording() still catches an actual SCO route.
         }
     }
 
-    /** Defensive check after startRecording(): confirms we didn't end up on SCO anyway. */
+    /**
+     * Defensive check after startRecording(): confirms we didn't end up on
+     * SCO anyway, and records which mic this session actually got (Phase
+     * 11v) so "it used the phone mic again" is answerable from the log.
+     */
     private fun checkRoutedDevice(record: AudioRecord) {
         try {
-            if (record.routedDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+            val routed = record.routedDevice
+            if (routed?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
                 scoRefusalCount++
-                DebugLog.log("Bluetooth SCO route detected -- refused, re-pinned to built-in mic (#$scoRefusalCount)")
+                DebugLog.log("Bluetooth SCO route detected -- refused, re-pinned (#$scoRefusalCount)")
                 reportTelemetry()
-                pinToBuiltInMic(record)
+                pinPreferredMic(record)
+                return
             }
+            DebugLog.log("Mic device: " + AudioRouting.describe(routed))
         } catch (_: Throwable) {
         }
     }

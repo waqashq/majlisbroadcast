@@ -608,3 +608,42 @@ Cache cleanup is AGE-based rather than on-resume: returning from the share
 sheet IS a resume, and wiping the file the moment the chooser closes can
 hand a lazily-reading app an empty file -- the first build did exactly
 that, which the test caught.
+
+Phase 11u: the share sheet, rebuilt. AlertDialog.setItems gave a bare list
+of strings; it's now a built sheet where each choice is a card showing what
+you actually decide between -- resulting size and how long the wait is --
+over the recording's own duration and size.
+
+Compression itself was rewritten after it CRASHED on a real recording. The
+first version handed the encoder one decoder output at a time (~18000 tiny
+buffers for 7 minutes), and when that was made greedy the decoder ran far
+ahead and pooled the whole file as raw PCM -- 175MB for a 33-minute majlis,
+i.e. out of memory, which is what "couldn't compress" was. Now the decoded
+PCM pool is capped (512KB) and drained into whole encoder input buffers,
+with the encoder output drained greedily too. Measured on a 33:24
+recording: 115s (17x real time, was 12x and a crash at this length), output
+33.4kbps mono, duration preserved exactly at 2004.16s, decodes cleanly.
+
+A half-sample-rate "Faster, less detail" switch was built, measured and
+then REMOVED: 119s against 115s on the same recording and only 2% smaller,
+because the decoder always runs at the source rate and dominates. The
+anti-alias filter it needed was sound (speech flat to 6kHz, aliasing 23-45dB
+down) but it was solving the wrong bottleneck. Three honest options remain
+-- original, 32kbps, 24kbps -- and the time estimates now use the measured
+17x.
+
+Phase 11v: external microphones. A Remax K27 USB-C lavalier worked in the
+stock Sound Recorder but not here, because since Phase 6 the engine pinned
+the BUILT-IN mic outright -- a Bluetooth defence (SCO forces 8/16kHz and
+would pitch-shift a 44.1kHz encoder) that also overrode the mic the user
+had deliberately plugged in. AudioRouting now ranks USB mic > wired headset
+mic > built-in, Bluetooth is still never chosen, and the SCO re-pin check
+stays. The idle preview uses the same choice, so the meter matches what
+will air, and every session logs the mic it got. Verified on the phone with
+the K27 attached: "Mic device: USB mic (USB-Audio - USB Composite Device)".
+
+Testing note: this phone's Wireless debugging turns itself off whenever the
+screen sleeps, and its port changes each time, so adb kept dropping
+mid-test. mDNS discovery is also blocked on this PC (the OpenVPN adapter);
+when `adb mdns services` finds nothing, ping the phone and port-scan
+30000-50000 for the adb port.

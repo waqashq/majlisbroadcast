@@ -209,10 +209,18 @@
     <string name="editor_preview_name">%1$s (preview)</string>
     <string name="editor_saved">Saved %1$s</string>
     <string name="share_title">Share recording</string>
-    <string name="share_original">Original quality  (%1$s MB)</string>
-    <string name="share_compress_medium">Compressed  (about %1$s MB)</string>
-    <string name="share_compress_small">Smallest  (about %1$s MB)</string>
     <string name="share_compressing_title">Compressing…</string>
     <string name="share_compressing_progress">%1$d%% — the original is untouched</string>
     <string name="share_compress_failed">Could not compress this recording. Try sharing the original.</string>
+    <string name="share_subtitle">%1$s recording  ·  %2$s MB</string>
+    <string name="share_original_title">Send original</string>
+    <string name="share_original_detail">%1$s MB  ·  full broadcast quality</string>
+    <string name="share_compress_medium">Compressed</string>
+    <string name="share_compress_small">Smallest</string>
+    <string name="share_option_detail">about %1$s MB  ·  takes %2$s</string>
+    <string name="share_time_minutes">about %1$d min</string>
+    <plurals name="share_time_seconds">
+        <item quantity="one">about %1$d second</item>
+        <item quantity="other">about %1$d seconds</item>
+    </plurals>
 </resources>

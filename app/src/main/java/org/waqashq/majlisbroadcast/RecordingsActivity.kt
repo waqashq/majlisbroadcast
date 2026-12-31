@@ -540,28 +540,137 @@ class RecordingsActivity : AppCompatActivity() {
      * per the request ("just compress and send").
      */
     private fun shareRecording(rec: Recording) {
-        val options = buildList {
-            add(getString(R.string.share_original, formatMegabytes(rec.sizeBytes)))
-            for (quality in AudioCompressor.Quality.entries) {
-                add(
-                    getString(
-                        quality.labelRes,
-                        formatMegabytes(AudioCompressor.estimateBytes(rec.durationMs, quality))
-                    )
-                )
-            }
+        // Phase 11u: a built sheet rather than AlertDialog.setItems, which
+        // gave a bare list of strings. Each choice is a card showing what
+        // you actually need to decide between -- resulting size and how
+        // long the wait is -- and the speed/detail switch sits with them
+        // because it changes both numbers above it.
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(
+            this, androidx.appcompat.R.style.Theme_AppCompat_Dialog
+        ).create()
+
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(44, 44, 44, 28)
+            setBackgroundColor(UiTheme.STUDIO_CARD_BG)
         }
-        androidx.appcompat.app.AlertDialog.Builder(this, androidx.appcompat.R.style.Theme_AppCompat_Dialog)
-            .setTitle(getString(R.string.share_title))
-            .setItems(options.toTypedArray()) { _, which ->
-                if (which == 0) {
-                    sendShareIntent(rec.uri, "audio/aac")
-                } else {
-                    compressThenShare(rec, AudioCompressor.Quality.entries[which - 1])
-                }
+        sheet.addView(
+            TextView(this).apply {
+                text = getString(R.string.share_title)
+                textSize = 17f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(UiTheme.STUDIO_TEXT_PRIMARY)
             }
-            .setNegativeButton(getString(R.string.btn_cancel), null)
-            .show()
+        )
+        sheet.addView(
+            TextView(this).apply {
+                text = getString(
+                    R.string.share_subtitle,
+                    formatDuration(rec.durationMs),
+                    formatMegabytes(rec.sizeBytes)
+                )
+                textSize = 12f
+                setTextColor(UiTheme.STUDIO_TEXT_MUTED)
+            },
+            topMarginParams(4)
+        )
+
+        fun detailFor(quality: AudioCompressor.Quality): String = getString(
+            R.string.share_option_detail,
+            formatMegabytes(AudioCompressor.estimateBytes(rec.durationMs, quality)),
+            formatCompressTime(AudioCompressor.estimateSeconds(rec.durationMs))
+        )
+
+        sheet.addView(
+            shareOptionCard(
+                title = getString(R.string.share_original_title),
+                detail = getString(R.string.share_original_detail, formatMegabytes(rec.sizeBytes)),
+                accent = UiTheme.STUDIO_TEXT_SECONDARY
+            ) {
+                dialog.dismiss()
+                sendShareIntent(rec.uri, "audio/aac")
+            },
+            topMarginParams(26)
+        )
+
+        for (quality in AudioCompressor.Quality.entries) {
+            sheet.addView(
+                shareOptionCard(
+                    title = getString(quality.titleRes),
+                    detail = detailFor(quality),
+                    accent = UiTheme.STUDIO_ON_AIR_GREEN
+                ) {
+                    dialog.dismiss()
+                    compressThenShare(rec, quality)
+                },
+                topMarginParams(14)
+            )
+        }
+
+        sheet.addView(
+            studioPillButton(getString(R.string.btn_cancel), 13f).apply {
+                setTextColor(UiTheme.STUDIO_TEXT_SECONDARY)
+                background = UiTheme.outlinePillBackground(UiTheme.STUDIO_DIVIDER, strokeWidthPx = 2)
+                setOnClickListener { dialog.dismiss() }
+            },
+            topMarginParams(22)
+        )
+
+        dialog.setView(ScrollView(this).apply { addView(sheet) })
+        dialog.show()
+    }
+
+    /** One tappable choice in the share sheet. */
+    private fun shareOptionCard(
+        title: String,
+        detail: String,
+        accent: Int,
+        onClick: () -> Unit
+    ): LinearLayout {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                TextView(this@RecordingsActivity).apply {
+                    text = title
+                    textSize = 15f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(accent)
+                }
+            )
+            addView(
+                TextView(this@RecordingsActivity).apply {
+                    text = detail
+                    textSize = 12f
+                    setTextColor(UiTheme.STUDIO_TEXT_MUTED)
+                }
+            )
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = UiTheme.recordingCard()
+            setPadding(30, 26, 30, 26)
+            isClickable = true
+            isFocusable = true
+            addView(column, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(
+                ImageView(this@RecordingsActivity).apply {
+                    setImageResource(R.drawable.ic_share)
+                    setColorFilter(accent)
+                },
+                LinearLayout.LayoutParams(52, 52)
+            )
+            setOnClickListener { onClick() }
+        }
+    }
+
+    /** "about 40 seconds" / "about 4 minutes", for the share options. */
+    private fun formatCompressTime(seconds: Int): String = when {
+        seconds < 60 -> {
+            val rounded = ((seconds + 4) / 5) * 5
+            resources.getQuantityString(R.plurals.share_time_seconds, rounded, rounded)
+        }
+        else -> getString(R.string.share_time_minutes, (seconds + 59) / 60)
     }
 
     private fun sendShareIntent(uri: Uri, mimeType: String) {

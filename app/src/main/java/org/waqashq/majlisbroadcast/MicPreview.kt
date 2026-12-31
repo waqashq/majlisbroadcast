@@ -33,6 +33,12 @@ class MicPreview(
      * failed silently because the old one hadn't let go of the mic yet.
      */
     noiseReduction: Boolean,
+    /**
+     * Phase 11v: so the preview listens to the same mic the broadcast will
+     * (a plugged-in USB lavalier, say). Null just leaves routing to the
+     * system, which is what this did before.
+     */
+    private val audioManager: android.media.AudioManager?,
     /** bands + whether any sample hit the ceiling since the last callback (Phase 11k). */
     private val onBands: (IntArray, Boolean) -> Unit
 ) {
@@ -133,7 +139,14 @@ class MicPreview(
                     source, sampleRate, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, bufferSize
                 )
-                if (record.state == AudioRecord.STATE_INITIALIZED) return record
+                if (record.state == AudioRecord.STATE_INITIALIZED) {
+                    // Phase 11v: same mic preference as the live path.
+                    try {
+                        AudioRouting.preferredInput(audioManager)?.let { record.preferredDevice = it }
+                    } catch (_: Throwable) {
+                    }
+                    return record
+                }
                 record.release()
             } catch (_: SecurityException) {
                 return null
