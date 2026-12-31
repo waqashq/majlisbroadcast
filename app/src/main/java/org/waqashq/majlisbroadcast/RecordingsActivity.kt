@@ -567,7 +567,7 @@ class RecordingsActivity : AppCompatActivity() {
                 text = getString(
                     R.string.share_subtitle,
                     formatDuration(rec.durationMs),
-                    formatMegabytes(rec.sizeBytes)
+                    formatSize(rec.sizeBytes)
                 )
                 textSize = 12f
                 setTextColor(UiTheme.STUDIO_TEXT_MUTED)
@@ -577,14 +577,14 @@ class RecordingsActivity : AppCompatActivity() {
 
         fun detailFor(quality: AudioCompressor.Quality): String = getString(
             R.string.share_option_detail,
-            formatMegabytes(AudioCompressor.estimateBytes(rec.durationMs, quality)),
+            formatSize(AudioCompressor.estimateBytes(rec.durationMs, quality)),
             formatCompressTime(AudioCompressor.estimateSeconds(rec.durationMs))
         )
 
         sheet.addView(
             shareOptionCard(
                 title = getString(R.string.share_original_title),
-                detail = getString(R.string.share_original_detail, formatMegabytes(rec.sizeBytes)),
+                detail = getString(R.string.share_original_detail, formatSize(rec.sizeBytes)),
                 accent = UiTheme.STUDIO_TEXT_SECONDARY
             ) {
                 dialog.dismiss()

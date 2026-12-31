@@ -696,3 +696,23 @@ session. The watch lives in BroadcastService rather than the Activity, so
 it works with the screen off during a long majlis, and each swap is logged
 ("Mic changed mid-session -> ..."). Hot-swap confirmed working by the user
 in both directions.
+
+Phase 11z: full regression pass on the phone over USB (wireless debugging
+kept dropping every few minutes, which is also how earlier stray taps
+happened). Checked: login + 7-tap recovery, Broadcast layout and both
+lamps, idle mute, record-only session (badge, timer, service lifecycle,
+48kHz file via Auto), Recordings list, the whole transport (play, media-key
+pause/play, seek, speed, stop-rewinds), background playback with the media
+notification after HOME, the editor (trim 00:18 -> 00:09, save, the saved
+file decoding to 9.88s), share with compression (9.92s output at 48kHz,
+decodes cleanly), delete, History (the user's broadcast sessions present,
+record-only sessions correctly absent), and Settings. No crashes, and every
+test file was deleted afterwards (24 recordings before and after).
+
+Two defects found and fixed:
+ - Playback speed chosen with nothing playing snapped back to 1x, because
+   the control only messaged a running service. The companion now holds the
+   value too, so it sticks and applies to the next Play.
+ - The share sheet read "about 0.0 MB" for anything short, since every size
+   was formatted as megabytes. formatSize() switches to KB under 1MB:
+   "233 KB", "about 112 KB".

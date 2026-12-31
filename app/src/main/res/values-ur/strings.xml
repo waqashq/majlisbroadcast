@@ -212,12 +212,12 @@
     <string name="share_compressing_title">حجم کم کیا جا رہا ہے…</string>
     <string name="share_compressing_progress">%1$d%% — اصل فائل محفوظ ہے</string>
     <string name="share_compress_failed">اس ریکارڈنگ کا حجم کم نہیں ہو سکا۔ اصل فائل بھیج کر دیکھیں۔</string>
-    <string name="share_subtitle">%1$s ریکارڈنگ  ·  %2$s MB</string>
+    <string name="share_subtitle">%1$s ریکارڈنگ  ·  %2$s</string>
     <string name="share_original_title">اصل فائل بھیجیں</string>
-    <string name="share_original_detail">%1$s MB  ·  مکمل نشریاتی معیار</string>
+    <string name="share_original_detail">%1$s  ·  مکمل نشریاتی معیار</string>
     <string name="share_compress_medium">کم حجم</string>
     <string name="share_compress_small">سب سے کم حجم</string>
-    <string name="share_option_detail">تقریباً %1$s MB  ·  %2$s لگیں گے</string>
+    <string name="share_option_detail">تقریباً %1$s  ·  %2$s لگیں گے</string>
     <string name="share_time_minutes">تقریباً %1$d منٹ</string>
     <plurals name="share_time_seconds">
         <item quantity="one">تقریباً %1$d سیکنڈ</item>

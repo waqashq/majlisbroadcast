@@ -136,6 +136,10 @@ class PlaybackService : Service() {
         }
 
         fun setSpeed(context: Context, newSpeed: Float) {
+            // Remembered here as well as sent, so choosing a speed with
+            // nothing playing sticks (and applies to the next Play) instead
+            // of snapping back to 1x -- [send] is a no-op with no service.
+            speed = newSpeed
             send(context, ACTION_SET_SPEED) { it.putExtra(EXTRA_SPEED, newSpeed) }
         }
 

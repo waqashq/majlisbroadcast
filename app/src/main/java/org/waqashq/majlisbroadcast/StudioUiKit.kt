@@ -107,3 +107,10 @@ fun formatMegabytes(bytes: Long): String {
     val mb = bytes / 1024.0 / 1024.0
     return String.format(Locale.US, "%.1f", mb)
 }
+
+/**
+ * Phase 11z: a size with its own unit, so short clips don't all read "0.0
+ * MB" in the share sheet. Under a megabyte it switches to KB.
+ */
+fun formatSize(bytes: Long): String =
+    if (bytes < 1024 * 1024) "${(bytes / 1024).coerceAtLeast(1)} KB" else "${formatMegabytes(bytes)} MB"
