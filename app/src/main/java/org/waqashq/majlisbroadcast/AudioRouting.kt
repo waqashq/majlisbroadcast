@@ -64,6 +64,69 @@ object AudioRouting {
     const val AUTO_SAMPLE_RATE = 0
 
     /**
+     * Opens a capture with this app's mic policy: UNPROCESSED first (no
+     * AGC, which is what keeps a voice full rather than pumped), CAMCORDER
+     * as the fallback, and the preferred input pinned per [preferredInput].
+     *
+     * Phase 12a: one place, because there were two. BroadcastEngine and
+     * MicPreview each had their own copy of this loop, which is why the USB
+     * lavalier fix had to be made twice -- and they still didn't match
+     * afterwards. The live path and the idle meter now open the mic
+     * identically by construction.
+     *
+     * [logSource] keeps the debug log to one line per session: the engine
+     * records which source it got, the preview (which opens constantly)
+     * stays quiet.
+     */
+    fun openCapture(
+        sampleRate: Int,
+        bufferSize: Int,
+        audioManager: AudioManager?,
+        logSource: Boolean
+    ): android.media.AudioRecord? {
+        val sources = intArrayOf(
+            android.media.MediaRecorder.AudioSource.UNPROCESSED,
+            android.media.MediaRecorder.AudioSource.CAMCORDER
+        )
+        for (source in sources) {
+            try {
+                val record = android.media.AudioRecord(
+                    source, sampleRate, android.media.AudioFormat.CHANNEL_IN_MONO,
+                    android.media.AudioFormat.ENCODING_PCM_16BIT, bufferSize
+                )
+                if (record.state == android.media.AudioRecord.STATE_INITIALIZED) {
+                    if (logSource) {
+                        // CAMCORDER brings the phone's own processing (its
+                        // AGC can pump room noise up), so which one a
+                        // session got is worth recording.
+                        DebugLog.log(
+                            "Mic source: " +
+                                if (source == android.media.MediaRecorder.AudioSource.UNPROCESSED) {
+                                    "UNPROCESSED"
+                                } else {
+                                    "CAMCORDER (fallback)"
+                                }
+                        )
+                    }
+                    try {
+                        preferredInput(audioManager)?.let { record.preferredDevice = it }
+                    } catch (_: Throwable) {
+                        // Best effort; the engine re-checks the route after start().
+                    }
+                    return record
+                }
+                record.release()
+            } catch (_: SecurityException) {
+                // RECORD_AUDIO not granted -- every source fails the same way.
+                return null
+            } catch (_: Throwable) {
+                // Try the next source.
+            }
+        }
+        return null
+    }
+
+    /**
      * The rate capture should run at. With [configured] set to a real rate
      * the user's choice wins; on AUTO it follows the attached mic.
      *

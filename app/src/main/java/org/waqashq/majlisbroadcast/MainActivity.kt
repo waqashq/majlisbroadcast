@@ -43,11 +43,7 @@ import java.util.Locale
  * Bilingual via res/values (English) and res/values-ur (Urdu); RTL is
  * handled by the system since supportsRtl is set and nothing here
  * hardcodes left/right.
- *
- * The Phase 1 local-file test harness (AacFileRecorder) is superseded by
- * BroadcastEngine's own fork-to-file local recording (Phase 7+) and is no
- * longer wired in; left in the repo for reference.
- */
+ * */
 class MainActivity : AppCompatActivity() {
 
     companion object {

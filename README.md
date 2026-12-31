@@ -716,3 +716,26 @@ Two defects found and fixed:
  - The share sheet read "about 0.0 MB" for anything short, since every size
    was formatted as megabytes. formatSize() switches to KB under 1MB:
    "233 KB", "about 112 KB".
+
+Phase 12a: refactoring, after a survey rather than a hunch. The codebase
+measured 8920 lines over 25 files; the findings were MainActivity at 1429
+lines (buildUi alone 529), AudioCompressor.compress at 246, a dead
+AacFileRecorder, and mic-capture setup duplicated between BroadcastEngine
+and MicPreview. Only the last two were worth acting on now: splitting
+working, well-tested UI is a large diff whose only payoff is future
+convenience, and compress() had only just stabilised.
+
+The mic duplication had already cost us -- the USB lavalier fix had to be
+made twice, once in each copy, and the two still didn't match afterwards
+(the engine logged its source and re-pinned, the preview didn't). Both now
+call AudioRouting.openCapture, so the live path and the idle meter open the
+mic identically by construction; logSource keeps the preview out of the
+debug log. AacFileRecorder (the superseded Phase 1 harness, referenced only
+by a comment) is deleted -- git keeps it. 264 lines net removed.
+
+Verified on the phone afterwards, both capture paths: the idle meter reacts
+to room sound, and a record-only session logs "Mic source: UNPROCESSED" and
+"Mic device: built-in mic (CLK-LX2) ... capturing at 48000Hz" exactly as
+before, producing a valid 48kHz file. The built-in mic's own list is worth
+noting -- it DOES advertise 44100 -- which is why resolveSampleRate prefers
+48kHz outright rather than trusting an advertised rate.

@@ -7,7 +7,6 @@ import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
-import android.media.MediaRecorder
 import android.os.Process
 import android.os.SystemClock
 import java.io.ByteArrayOutputStream
@@ -630,31 +629,9 @@ class BroadcastEngine(
         return level to clipped
     }
 
-    private fun createAudioRecord(bufferSize: Int): AudioRecord? {
-        for (source in intArrayOf(MediaRecorder.AudioSource.UNPROCESSED, MediaRecorder.AudioSource.CAMCORDER)) {
-            try {
-                val record = AudioRecord(
-                    source, sampleRate, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, bufferSize
-                )
-                if (record.state == AudioRecord.STATE_INITIALIZED) {
-                    // Phase 11n: CAMCORDER is the fallback and brings the
-                    // phone's own processing (AGC can pump up room noise), so
-                    // record which one this session actually got.
-                    DebugLog.log("Mic source: " + if (source == MediaRecorder.AudioSource.UNPROCESSED) "UNPROCESSED" else "CAMCORDER (fallback)")
-                    pinPreferredMic(record)
-                    return record
-                }
-                record.release()
-            } catch (_: SecurityException) {
-                // RECORD_AUDIO not granted -- every source will fail the same way.
-                return null
-            } catch (_: Throwable) {
-                // try next source
-            }
-        }
-        return null
-    }
+    /** Phase 12a: the mic policy itself lives in [AudioRouting], shared with MicPreview. */
+    private fun createAudioRecord(bufferSize: Int): AudioRecord? =
+        AudioRouting.openCapture(sampleRate, bufferSize, audioManager, logSource = true)
 
     /**
      * Section 6 v1 policy: refuse a Bluetooth SCO route (forced 8/16kHz,

@@ -2,7 +2,6 @@ package org.waqashq.majlisbroadcast
 
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -131,29 +130,11 @@ class MicPreview(
         return clipped
     }
 
-    /** Same source preference as BroadcastEngine: UNPROCESSED, else CAMCORDER. Never MIC. */
-    private fun createAudioRecord(bufferSize: Int): AudioRecord? {
-        for (source in intArrayOf(MediaRecorder.AudioSource.UNPROCESSED, MediaRecorder.AudioSource.CAMCORDER)) {
-            try {
-                val record = AudioRecord(
-                    source, sampleRate, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, bufferSize
-                )
-                if (record.state == AudioRecord.STATE_INITIALIZED) {
-                    // Phase 11v: same mic preference as the live path.
-                    try {
-                        AudioRouting.preferredInput(audioManager)?.let { record.preferredDevice = it }
-                    } catch (_: Throwable) {
-                    }
-                    return record
-                }
-                record.release()
-            } catch (_: SecurityException) {
-                return null
-            } catch (_: Throwable) {
-                // try next source
-            }
-        }
-        return null
-    }
+    /**
+     * Phase 12a: shares the live path's mic policy via [AudioRouting] --
+     * these were two copies that had already drifted apart. Quiet in the
+     * debug log, since the preview opens the mic constantly.
+     */
+    private fun createAudioRecord(bufferSize: Int): AudioRecord? =
+        AudioRouting.openCapture(sampleRate, bufferSize, audioManager, logSource = false)
 }
