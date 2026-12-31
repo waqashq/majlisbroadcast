@@ -49,6 +49,17 @@ object AudioRouting {
     fun isBuiltIn(device: AudioDeviceInfo?): Boolean =
         device == null || device.type == AudioDeviceInfo.TYPE_BUILTIN_MIC
 
+    /**
+     * Short label for the Broadcast screen's meter row (Phase 11w), so the
+     * mic in use is visible without opening the debug log.
+     */
+    fun labelRes(device: AudioDeviceInfo?): Int = when (device?.type) {
+        AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET,
+        AudioDeviceInfo.TYPE_USB_ACCESSORY -> R.string.mic_source_usb
+        AudioDeviceInfo.TYPE_WIRED_HEADSET -> R.string.mic_source_headset
+        else -> R.string.mic_source_phone
+    }
+
     /** "USB mic (K27)" / "Built-in mic" -- for the debug log. */
     fun describe(device: AudioDeviceInfo?): String {
         device ?: return "system default"

@@ -74,6 +74,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var visualizer: SpectrumView
     private lateinit var disconnectedIcon: ImageView
     private lateinit var bitrateText: TextView
+    private lateinit var micSourceText: TextView
+    private var micDeviceCallback: android.media.AudioDeviceCallback? = null
     private lateinit var listenerCountText: TextView
     private lateinit var dataUsageText: TextView
     private lateinit var dataUsageHeadingText: TextView
@@ -212,6 +214,8 @@ class MainActivity : AppCompatActivity() {
         websitePolling = true
         uiHandler.removeCallbacks(websitePoller)
         uiHandler.post(websitePoller)
+        updateMicSourceLabel()
+        registerMicDeviceCallback()
         startMicPreview()
     }
 
@@ -219,8 +223,57 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         websitePolling = false
         uiHandler.removeCallbacks(websitePoller)
+        unregisterMicDeviceCallback()
         // Never hold the mic (or burn battery) while off screen.
         stopMicPreview()
+    }
+
+    // ================= Mic source label (Phase 11w) =================
+
+    /**
+     * Shows which mic the audio is coming from, and reacts to plugging or
+     * unplugging one while the screen is open -- the whole point is that it
+     * tells you the truth at the moment you glance at it.
+     */
+    private fun updateMicSourceLabel() {
+        val device = AudioRouting.preferredInput(getSystemService(AUDIO_SERVICE) as? android.media.AudioManager)
+        val external = !AudioRouting.isBuiltIn(device)
+        micSourceText.text = getString(AudioRouting.labelRes(device))
+        micSourceText.setTextColor(
+            if (external) UiTheme.STUDIO_ON_AIR_GREEN else UiTheme.STUDIO_TEXT_MUTED
+        )
+    }
+
+    private fun registerMicDeviceCallback() {
+        if (micDeviceCallback != null) return
+        val am = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager ?: return
+        val callback = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) {
+                updateMicSourceLabel()
+                // A mic appearing mid-preview only takes effect on the next
+                // capture, so restart the idle one to pick it up.
+                if (!sessionActive) restartMicPreview()
+            }
+
+            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) {
+                updateMicSourceLabel()
+                if (!sessionActive) restartMicPreview()
+            }
+        }
+        am.registerAudioDeviceCallback(callback, uiHandler)
+        micDeviceCallback = callback
+    }
+
+    private fun unregisterMicDeviceCallback() {
+        val am = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager
+        micDeviceCallback?.let { am?.unregisterAudioDeviceCallback(it) }
+        micDeviceCallback = null
+    }
+
+    private fun restartMicPreview() {
+        if (micPreview == null) return
+        stopMicPreview(waitForRelease = true)
+        startMicPreview()
     }
 
     private fun currentBitrateLabel(): String = getString(R.string.bitrate_format, AppSettings.bitRateBps(this) / 1000)
@@ -427,11 +480,28 @@ class MainActivity : AppCompatActivity() {
             textSize = 11f
             setTextColor(UiTheme.STUDIO_TEXT_MUTED)
             text = currentBitrateLabel()
+            gravity = Gravity.END
+        }
+
+        // Phase 11w: which mic the audio is actually coming from, under the
+        // bitrate -- after a USB lavalier turned out to be ignored for weeks
+        // (see AudioRouting), "is it using the lav or the phone?" should be
+        // answerable at a glance instead of from the debug log.
+        micSourceText = TextView(this).apply {
+            textSize = 11f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.END
+        }
+        val meterInfoColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+            addView(bitrateText)
+            addView(micSourceText)
         }
 
         meterRow.addView(micIcon)
         meterRow.addView(visualizer)
-        meterRow.addView(bitrateText)
+        meterRow.addView(meterInfoColumn)
 
         // Phase 11g: the elapsed clock (live) and the disconnected icon
         // (idle) sit in ONE fixed-height slot, both centred, so swapping
@@ -734,6 +804,7 @@ class MainActivity : AppCompatActivity() {
         updateGoLiveButtonStyle()
         updateRecordButtonStyle()
         refreshStaticInfo()
+        updateMicSourceLabel()
     }
 
     private fun refreshStaticInfo() {

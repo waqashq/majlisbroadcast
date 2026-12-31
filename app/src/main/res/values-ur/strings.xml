@@ -223,4 +223,7 @@
         <item quantity="one">تقریباً %1$d سیکنڈ</item>
         <item quantity="other">تقریباً %1$d سیکنڈ</item>
     </plurals>
+    <string name="mic_source_usb">یو ایس بی مائیک</string>
+    <string name="mic_source_headset">ہیڈ سیٹ مائیک</string>
+    <string name="mic_source_phone">فون کا مائیک</string>
 </resources>

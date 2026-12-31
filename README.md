@@ -647,3 +647,24 @@ screen sleeps, and its port changes each time, so adb kept dropping
 mid-test. mDNS discovery is also blocked on this PC (the OpenVPN adapter);
 when `adb mdns services` finds nothing, ping the phone and port-scan
 30000-50000 for the adb port.
+
+Phase 11w: the USB lavalier recorded, but sounded choppy -- the stock Sound
+Recorder didn't. Measuring the app's own recording against a Sound Recorder
+take of the same mic found NOTHING wrong with it: 1 dropout inside speech
+against 0, no clipping (the recorder's own file clipped 19 samples), no
+clicks, no lost time (19.74s of audio for 20.52s of wall clock), and LESS
+fast loudness modulation than the recorder's file (8.4% vs 13.7%). The
+noise gate wasn't the cause either: run over the recorder's clean take it
+closes during 1.4% of speech.
+
+The one real difference was the rate. The recorder captures at the mic's
+native 48kHz; this app forced 44.1kHz, so the phone resampled USB audio
+continuously -- audibly, as it turned out. Switching the app's Sample Rate
+setting to 48kHz fixed it (confirmed by ear).
+
+So the meter row now shows which mic is actually in use, under the bitrate:
+"USB mic" / "Headset mic" in green, "Phone mic" in grey. It updates live
+via an AudioDeviceCallback, and plugging or unplugging restarts the idle
+preview so the bars follow the new mic too. After a USB lavalier was
+silently ignored for weeks, that question should be answerable at a glance
+rather than from the debug log.

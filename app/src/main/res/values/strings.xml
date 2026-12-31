@@ -223,4 +223,7 @@
         <item quantity="one">about %1$d second</item>
         <item quantity="other">about %1$d seconds</item>
     </plurals>
+    <string name="mic_source_usb">USB mic</string>
+    <string name="mic_source_headset">Headset mic</string>
+    <string name="mic_source_phone">Phone mic</string>
 </resources>
